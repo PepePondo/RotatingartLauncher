@@ -121,6 +121,9 @@ object MonoLauncher {
         // 应用设置里的 Mono 开关（LLVM / 详细日志）
         applyMonoRuntimeEnvVars()
 
+        // PortHub: a run that crashed never reached the copy below; keep its output readable as *.previous.log.
+        copyGameOutputToLogs(File(monoRoot), ".previous.log")
+
         return try {
             val exitCode = nativeMonoLauncherLaunch(assemblyPath, args, monoRoot, bclDir)
             if (exitCode == 0) {
@@ -149,13 +152,13 @@ object MonoLauncher {
      * PortHub: the game's stdout/stderr (mono-stdout.log) and mono-crash.log live in private storage; copy them to
      * the logs folder next to the launcher's own logs (Android/data/<package>/files/logs) so they can be read.
      */
-    private fun copyGameOutputToLogs(monoRoot: File) {
+    private fun copyGameOutputToLogs(monoRoot: File, suffix: String = ".log") {
         runCatching {
             val context: Context = KoinJavaComponent.get(Context::class.java)
             val logs = File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
             for (name in listOf("mono-stdout.log", "mono-crash.log")) {
                 val src = File(monoRoot, name)
-                if (src.isFile) src.copyTo(File(logs, name), overwrite = true)
+                if (src.isFile) src.copyTo(File(logs, name.removeSuffix(".log") + suffix), overwrite = true)
             }
         }.onFailure { AppLog.w(TAG, "Couldn't copy the game's output to logs", it) }
     }

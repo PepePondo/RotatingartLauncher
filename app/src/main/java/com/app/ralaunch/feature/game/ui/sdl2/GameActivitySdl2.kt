@@ -198,6 +198,8 @@ class GameActivitySdl2 : SDLActivity(), GameContract.View, LifecycleOwner, Saved
         applyThemeMode()
         // SDLActivity：创建 SurfaceView、注册输入与生命周期回调、加载 SDL2
         super.onCreate(savedInstanceState)
+        // PortHub: FMOD on Android needs its Java side initialised with a Context before a game creates FMOD.
+        runCatching { org.fmod.FMOD.init(this) }.onFailure { android.util.Log.w("GameActivitySdl2", "FMOD.init failed", it) }
 
         instance = this
         presenter.attach(this)
