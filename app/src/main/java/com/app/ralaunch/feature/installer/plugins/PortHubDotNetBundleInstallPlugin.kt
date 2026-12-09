@@ -211,9 +211,41 @@ class PortHubDotNetBundleInstallPlugin : BaseInstallPlugin() {
                     val bytes = read(e)
                     val out = File(dir, e.path)
                     out.parentFile?.mkdirs()
-                    out.writeBytes(if (e.type == 4) frameworkDependent(String(bytes, Charsets.UTF_8)).toByteArray() else bytes)
+                    out.writeBytes(if (e.type == 4) frameworkDependent(String(bytes, Charsets.UTF_8)).toByteArray() else anyCpu(bytes))
                 }
             }
+        }
+
+        /**
+         * A game built for win-x64 stamps its own IL-only assemblies as x64, and CoreCLR on arm64 refuses to load those.
+         * IL has no CPU, so such an assembly (one without ReadyToRun code) is restamped as arm64. Anything else is kept as is.
+         */
+        internal fun anyCpu(b: ByteArray): ByteArray {
+            fun u16(o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+            try {
+                if (b.size < 0x40 || u16(0) != 0x5A4D) return b
+                val pe = le32(b, 0x3C)
+                if (le32(b, pe) != 0x4550 || u16(pe + 4) != 0x8664) return b
+                val sections = u16(pe + 6)
+                val optSize = u16(pe + 20)
+                val opt = pe + 24
+                if (u16(opt) != 0x20B) return b // PE32+ only
+                val cliRva = le32(b, opt + 112 + 14 * 8)
+                if (cliRva == 0) return b
+                var cli = -1
+                for (i in 0 until sections) {
+                    val sh = opt + optSize + i * 40
+                    val va = le32(b, sh + 12); val rawSize = le32(b, sh + 16); val raw = le32(b, sh + 20)
+                    if (cliRva >= va && cliRva < va + rawSize) { cli = cliRva - va + raw; break }
+                }
+                if (cli < 0) return b
+                val ilOnly = le32(b, cli + 16) and 1 != 0
+                val readyToRun = le32(b, cli + 64) != 0
+                if (!ilOnly || readyToRun) return b
+                b[pe + 4] = 0x64; b[pe + 5] = 0xAA.toByte()
+            } catch (_: IndexOutOfBoundsException) {
+            }
+            return b
         }
 
         /** File names the bundle's runtime packs (runtimepack.*) contribute, per its deps.json. */

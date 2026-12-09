@@ -24,9 +24,11 @@ namespace PortHubCobaltCorePatch
         {
             if (_done) return 0;
             _done = true;
+            MonoGameLibraries.Install();
             try
             {
                 var game = Assembly.GetEntryAssembly();
+                if (game != null) NoFmod.Install(game);
                 var flags = game?.GetType("FeatureFlags");
                 var field = flags?.GetField("OverrideSaveLocation", BindingFlags.Public | BindingFlags.Static);
                 if (field == null)
