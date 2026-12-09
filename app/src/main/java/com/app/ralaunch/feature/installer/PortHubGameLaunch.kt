@@ -76,11 +76,11 @@ object PortHubGameLaunch {
                 }
                 if (existing != null) {
                     prefs.edit().putString(KEY_ADDED_PREFIX + path, existing.id).apply()
-                    start(activity, repo, existing, onStarted, onFailed)
+                    start(activity, repo, existing, onStarted, onFailed, onProgress)
                 } else {
                     install(activity, repo, zip, onFailed, onProgress) { game ->
                         prefs.edit().putString(KEY_ADDED_PREFIX + path, game.id).apply()
-                        start(activity, repo, game, onStarted, onFailed)
+                        start(activity, repo, game, onStarted, onFailed, onProgress)
                     }
                 }
             } finally {
@@ -149,10 +149,24 @@ object PortHubGameLaunch {
     }
 
     private suspend fun start(activity: ComponentActivity, repo: IGameRepositoryServiceV3, game: GameItem,
-                              onStarted: () -> Unit, onFailed: (String) -> Unit) {
+                              onStarted: () -> Unit, onFailed: (String) -> Unit,
+                              onProgress: (String, Int) -> Unit) {
         useMonoForCeleste(repo, game)
+        val gameDir = game.gameExePathFull?.let { File(it).parentFile }
         // Games added before the stand-in Steam API was set up get it now.
-        game.gameExePathFull?.let { File(it).parentFile }?.let { runCatching { PortHubSteamStub.ensure(activity, it) } }
+        gameDir?.let { runCatching { PortHubSteamStub.ensure(activity, it) } }
+        // FMOD isn't part of this build: games that use it get their FMOD version downloaded the first time.
+        val fmod = gameDir?.let { withContext(Dispatchers.IO) { PortHubFmod.neededVersion(it) } }
+        if (fmod != null && !PortHubFmod.isUnsupported(fmod) && !PortHubFmod.isReady(activity, fmod)) {
+            try {
+                withContext(Dispatchers.IO) {
+                    PortHubFmod.ensure(activity, fmod) { m, p -> activity.runOnUiThread { onProgress(m, p) } }
+                }
+            } catch (e: Exception) {
+                onFailed("Couldn't download the FMOD sound engine ${game.displayedName} needs (${e.message}). Check the internet connection and try again.")
+                return
+            }
+        }
         if (GameLaunchManager(activity).launchGame(game)) onStarted() else onFailed("Couldn't start ${game.displayedName}.")
     }
 

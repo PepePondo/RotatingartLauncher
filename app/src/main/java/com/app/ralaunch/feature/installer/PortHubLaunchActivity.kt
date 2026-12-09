@@ -152,7 +152,7 @@ class PortHubLaunchActivity : ComponentActivity() {
             onFailed = { message -> showError(message) },
             // Only the first launch adds the game, so the dialog only shows then.
             onProgress = { message, percent ->
-                val u = update ?: showProgress("Adding the game (first time only)").also { update = it }
+                val u = update ?: showProgress("Setting up the game (first time only)").also { update = it }
                 u(message, percent)
             })
     }

@@ -143,7 +143,6 @@ android {
 dependencies {
     // 本地 JAR/AAR 依赖
     implementation(files("../external/libs/libSystem.Security.Cryptography.Native.Android.jar"))
-    implementation(files("../external/libs/fmod.jar"))
     implementation(files("../external/libs/fishnet-release.aar"))
 
     // 从 ralib 迁移的依赖

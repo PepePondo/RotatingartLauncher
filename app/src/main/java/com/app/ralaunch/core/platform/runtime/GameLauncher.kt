@@ -88,7 +88,7 @@ object GameLauncher {
      *
      * 包含的库：
      * Included libraries:
-     * - FMOD: 音频引擎（Celeste 等游戏需要）/ Audio engine (required by games like Celeste)
+     * - FMOD: not bundled in PortHub's build; fetched on the device by PortHubFmod
      * - SDL3: 跨平台多媒体库 / Cross-platform multimedia library
      * - FAudio: XAudio2 替代实现 / XAudio2 reimplementation
      * - SkiaSharp: 2D 图形库 / 2D graphics library
@@ -100,10 +100,7 @@ object GameLauncher {
         val useSdl2 = runCatching { SdlVersion.isSdl2(SettingsAccess.runtimeSdlVersion) }
             .getOrDefault(false)
         try {
-            System.loadLibrary("fmodL")
-            System.loadLibrary("fmod")
-            System.loadLibrary("fmodstudioL")
-            System.loadLibrary("fmodstudio")
+            // PortHub: FMOD isn't bundled; PortHubFmod loads the game's FMOD version at launch (see launchDotNetAssembly).
             System.loadLibrary("dotnethost")
             System.loadLibrary("theorafile")
             if (useSdl2) {
@@ -277,6 +274,9 @@ object GameLauncher {
             AppLog.d(TAG, "切换工作目录 / Changing working directory to: $workingDir")
             NativeMethods.chdir(workingDir)
             AppLog.d(TAG, "工作目录切换完成 / Working directory changed: OK")
+
+            // PortHub: FMOD (fetched on the device) for games that use it.
+            com.app.ralaunch.feature.installer.PortHubFmod.load(appContext, File(workingDir))
 
             // 步骤4：准备数据目录
             // Step 4: Prepare data directory

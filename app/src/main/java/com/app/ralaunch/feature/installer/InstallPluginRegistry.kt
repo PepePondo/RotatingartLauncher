@@ -20,6 +20,8 @@ object InstallPluginRegistry {
         registerPlugin(CelesteInstallPlugin())
         // PortHub: any other FNA game (Axiom Verge, ...); last, so the dedicated plugins keep their games.
         registerPlugin(com.app.ralaunch.feature.installer.plugins.PortHubFnaInstallPlugin())
+        // PortHub: .NET games shipped as one self-contained .exe (Cobalt Core).
+        registerPlugin(com.app.ralaunch.feature.installer.plugins.PortHubDotNetBundleInstallPlugin())
     }
     
     /**

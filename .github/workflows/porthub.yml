@@ -139,6 +139,16 @@ jobs:
           rm -f "$RUNNER_TEMP/porthub.jks"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$GITHUB_WORKSPACE/rotating-art-launcher-porthub.apk"
 
+      - name: No FMOD in the APK
+        # FMOD's files are fetched on the device (PortHubFmod), never shipped. An upstream merge that brings them
+        # back fails here instead of being released.
+        run: |
+          apk="$GITHUB_WORKSPACE/rotating-art-launcher-porthub.apk"
+          if unzip -l "$apk" | grep -i 'fmod'; then echo "::error::FMOD files in the APK"; exit 1; fi
+          for dex in $(unzip -Z1 "$apk" 'classes*.dex'); do
+            if unzip -p "$apk" "$dex" | grep -aq 'Lorg/fmod/'; then echo "::error::FMOD Java classes in $dex"; exit 1; fi
+          done
+
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

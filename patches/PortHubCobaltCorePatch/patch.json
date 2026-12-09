@@ -1,0 +1,17 @@
+{
+  "id": "dev.porthub.cobaltcore",
+  "name": "Cobalt Core (PortHub)",
+  "description": "Keeps Cobalt Core's saves in PortHub/Cobalt Core/Saves on shared storage, where PortHub puts Steam Cloud saves.",
+  "version": "1.0.0",
+  "author": "PortHub",
+  "dllFileName": "PortHubCobaltCorePatch.dll",
+  "entryPoint": {
+    "typeName": "PortHubCobaltCorePatch.Patcher",
+    "methodName": "Initialize"
+  },
+  "targetGames": [
+    "PortHub_CobaltCore"
+  ],
+  "priority": 40,
+  "enabled": true
+}
