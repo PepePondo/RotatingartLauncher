@@ -146,7 +146,9 @@ jobs:
           apk="$GITHUB_WORKSPACE/rotating-art-launcher-porthub.apk"
           if unzip -l "$apk" | grep -i 'fmod'; then echo "::error::FMOD files in the APK"; exit 1; fi
           for dex in $(unzip -Z1 "$apk" 'classes*.dex'); do
-            if unzip -p "$apk" "$dex" | grep -aq 'Lorg/fmod/'; then echo "::error::FMOD Java classes in $dex"; exit 1; fi
+            # PortHub's own stand-ins (app/src/main/java/org/fmod) share FMOD's class names; these inner classes
+            # exist only in FMOD's own fmod.jar.
+            if unzip -p "$apk" "$dex" | grep -aqE 'Lorg/fmod/(MediaCodec\$[0-9]DataSource|FMOD\$PluginBroadcastReceiver);'; then echo "::error::FMOD Java classes in $dex"; exit 1; fi
           done
 
       - name: Release

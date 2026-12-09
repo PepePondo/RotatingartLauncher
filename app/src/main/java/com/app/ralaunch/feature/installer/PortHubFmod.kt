@@ -2,34 +2,28 @@ package com.app.ralaunch.feature.installer
 
 import android.content.Context
 import android.util.Log
-import dalvik.system.BaseDexClassLoader
-import dalvik.system.DexClassLoader
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.zip.ZipFile
+import java.util.zip.Inflater
 
 /**
  * PortHub: FMOD isn't part of this build. Games that use it (Celeste, Cobalt Core) get FMOD's Android libraries on
- * the device, from a public app release that already ships them, and only for the FMOD version the game was made
- * with (read from the game's own fmod.dll).
+ * the device, from a public release that already ships them, and only for the FMOD version the game was made with
+ * (read from the game's own fmod.dll).
  *
- * The launcher downloads the source app once ([ensure], with progress) and keeps libfmod.so, libfmodstudio.so and
- * the app's classes.dex (FMOD's Java side, org.fmod.*) in its private files. The game process ([load]) adds that dex
- * to the app's class loader, then loads the libraries: their JNI_OnLoad looks up org.fmod classes through the
- * loader that loads them, and the game's own P/Invokes ("fmod", "fmodstudio") then find them by name.
+ * The launcher fetches just libfmod.so and libfmodstudio.so out of the source's zip (by HTTP range requests, so not
+ * the whole release), checks them against pinned SHA-256s ([ensure]) and keeps them in its private files. The game
+ * process ([load]) loads them; their JNI_OnLoad finds PortHub's own org.fmod stand-in classes, and the game's own
+ * P/Invokes ("fmod", "fmodstudio") then find the libraries by name.
  */
 object PortHubFmod {
     private const val TAG = "PortHubFmod"
 
-    /** Where one FMOD version comes from. [files]: file inside the source APK -> its SHA-256. */
+    /** Where one FMOD version comes from: a zip (or APK) [url]; [files]: entry inside it -> its SHA-256. */
     private class Source(val url: String, val files: Map<String, String>)
-
-    private const val LIB_FMOD = "lib/arm64-v8a/libfmod.so"
-    private const val LIB_STUDIO = "lib/arm64-v8a/libfmodstudio.so"
-    private const val DEX = "classes.dex"
 
     /** By FMOD version "major.minor" (two-digit minor), as the game's fmod.dll gives it. */
     private val sources = mapOf(
@@ -37,12 +31,22 @@ object PortHubFmod {
         "1.10" to Source(
             "https://github.com/BelmanteGu/CelesteAndroid/releases/download/v1.1.0/CelesteAndroid-1.1.0.apk",
             mapOf(
-                LIB_FMOD to "2b51208d5138136ce452b353a1844427f5eb60eb6d6b19d83e3eb03ffec14041",
-                LIB_STUDIO to "3b5f54616b5b62d0e38bc6862d952da99e3c5437506ae0df425b5c1f20eec5ab",
-                DEX to "5ce56df7c42652f0b8ef7382074e6b2d7d704ffcfc2c423a7743cbfbde15ec0c",
+                "lib/arm64-v8a/libfmod.so" to "2b51208d5138136ce452b353a1844427f5eb60eb6d6b19d83e3eb03ffec14041",
+                "lib/arm64-v8a/libfmodstudio.so" to "3b5f54616b5b62d0e38bc6862d952da99e3c5437506ae0df425b5c1f20eec5ab",
+            ),
+        ),
+        // fmod-gdextension's public release 5.0.4 (FMOD 2.02.12; 2.02 banks load on any 2.02).
+        "2.02" to Source(
+            "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
+            mapOf(
+                "fmod/libs/android/arm64/libfmod.so" to "33ace0065d314e0423d306e415b99b2d2dc02e0557d07c123f3d625bd25ba9b3",
+                "fmod/libs/android/arm64/libfmodstudio.so" to "1e37c3d5e95d6c1d4edea247263123c518537acb6181784084409a6b535dcf4f",
             ),
         ),
     )
+
+    private const val LIB_FMOD = "libfmod.so"
+    private const val LIB_STUDIO = "libfmodstudio.so"
 
     private fun dir(context: Context, version: String) = File(File(context.filesDir, "porthub/fmod"), version)
 
@@ -72,57 +76,139 @@ object PortHubFmod {
     }
 
     /**
-     * Downloads FMOD [version]'s files when they aren't on the device yet. Runs in the launcher, off the main
+     * Fetches FMOD [version]'s libraries when they aren't on the device yet. Runs in the launcher, off the main
      * thread; [onProgress] gets a message and a percentage.
      */
     fun ensure(context: Context, version: String, onProgress: (String, Int) -> Unit) {
         if (isReady(context, version)) return
         val source = sources[version] ?: error("No source for FMOD $version")
         val d = dir(context, version).apply { mkdirs() }
-        val apk = File(context.cacheDir, "fmod-$version-source.apk")
         val label = "Downloading the FMOD sound engine ($version)"
-        val conn = URL(source.url).openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = true
-        val total = conn.contentLengthLong
-        conn.inputStream.use { input ->
-            apk.outputStream().use { output ->
-                val buf = ByteArray(1 shl 16)
-                var done = 0L
-                var last = -1
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    output.write(buf, 0, n)
-                    done += n
-                    val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                    if (pct != last) { last = pct; onProgress(label, pct) }
+        onProgress(label, 0)
+        val zip = RemoteZip(source.url)
+        val entries = zip.entries()
+        val total = source.files.keys.sumOf { entries[it]?.compressedSize ?: 0L }.coerceAtLeast(1)
+        var done = 0L
+        for ((entry, sha) in source.files) {
+            val e = entries[entry] ?: error("$entry missing from ${source.url}")
+            val bytes = zip.read(e) { n -> onProgress(label, ((done + n) * 100 / total).toInt().coerceAtMost(100)) }
+            done += e.compressedSize
+            val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (got != sha) error("$entry in ${source.url} has changed (SHA-256 $got)")
+            val out = File(d, localName(entry))
+            val tmp = File(d, out.name + ".tmp")
+            tmp.writeBytes(bytes)
+            out.delete()
+            tmp.renameTo(out)
+        }
+    }
+
+    /** Reads single entries of a zip on a web server, by HTTP range requests (GitHub's release CDN serves them). */
+    private class RemoteZip(url: String) {
+        class Entry(val name: String, val method: Int, val compressedSize: Long, val size: Long, val localHeader: Long)
+
+        private val location: String
+        private val length: Long
+
+        init {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("Range", "bytes=0-0")
+            try {
+                if (conn.responseCode != 206) error("Range requests refused for $url (${conn.responseCode})")
+                location = conn.url.toString()
+                // Content-Range: bytes 0-0/<total>
+                length = conn.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1
+            } finally {
+                conn.disconnect()
+            }
+            require(length > 22) { "Couldn't read $url" }
+        }
+
+        private fun range(from: Long, count: Long, onRead: ((Long) -> Unit)? = null): ByteArray {
+            val conn = URL(location).openConnection() as HttpURLConnection
+            conn.setRequestProperty("Range", "bytes=$from-${from + count - 1}")
+            try {
+                if (conn.responseCode != 206) error("Range requests refused for $location (${conn.responseCode})")
+                val out = ByteArray(count.toInt())
+                conn.inputStream.use { input ->
+                    var n = 0
+                    while (n < out.size) {
+                        val r = input.read(out, n, minOf(1 shl 16, out.size - n))
+                        if (r < 0) error("Download of $location cut short")
+                        n += r
+                        onRead?.invoke(n.toLong())
+                    }
                 }
+                return out
+            } finally {
+                conn.disconnect()
             }
         }
-        try {
-            ZipFile(apk).use { zip ->
-                for ((entry, sha) in source.files) {
-                    val e = zip.getEntry(entry) ?: error("$entry missing from ${source.url}")
-                    val bytes = zip.getInputStream(e).use { it.readBytes() }
-                    val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                    if (got != sha) error("$entry in ${source.url} has changed (SHA-256 $got)")
-                    val out = File(d, localName(entry))
-                    val tmp = File(d, out.name + ".tmp")
-                    tmp.writeBytes(bytes)
-                    out.delete()
-                    tmp.renameTo(out)
-                }
+
+        fun entries(): Map<String, Entry> {
+            val tailSize = minOf(length, 65_557L)
+            val tail = range(length - tailSize, tailSize)
+            var eocd = tail.size - 22
+            while (eocd >= 0 && le32(tail, eocd) != 0x06054b50) eocd--
+            require(eocd >= 0) { "Not a zip: $location" }
+            val cdSize = le32(tail, eocd + 12).toLong() and 0xFFFFFFFFL
+            val cdOffset = le32(tail, eocd + 16).toLong() and 0xFFFFFFFFL
+            val cd = range(cdOffset, cdSize)
+            val out = HashMap<String, Entry>()
+            var p = 0
+            while (p + 46 <= cd.size && le32(cd, p) == 0x02014b50) {
+                val method = le16(cd, p + 10)
+                val csize = le32(cd, p + 20).toLong() and 0xFFFFFFFFL
+                val size = le32(cd, p + 24).toLong() and 0xFFFFFFFFL
+                val nameLen = le16(cd, p + 28)
+                val extraLen = le16(cd, p + 30)
+                val commentLen = le16(cd, p + 32)
+                val local = le32(cd, p + 42).toLong() and 0xFFFFFFFFL
+                val name = String(cd, p + 46, nameLen, Charsets.UTF_8)
+                out[name] = Entry(name, method, csize, size, local)
+                p += 46 + nameLen + extraLen + commentLen
             }
-        } finally {
-            apk.delete()
+            return out
         }
+
+        fun read(e: Entry, onRead: (Long) -> Unit): ByteArray {
+            val header = range(e.localHeader, 30)
+            require(le32(header, 0) == 0x04034b50) { "Bad zip entry ${e.name}" }
+            val dataStart = e.localHeader + 30 + le16(header, 26) + le16(header, 28)
+            val raw = range(dataStart, e.compressedSize, onRead)
+            return when (e.method) {
+                0 -> raw
+                8 -> {
+                    val out = ByteArray(e.size.toInt())
+                    val inflater = Inflater(true)
+                    try {
+                        inflater.setInput(raw)
+                        var n = 0
+                        while (n < out.size && !inflater.finished()) {
+                            val r = inflater.inflate(out, n, out.size - n)
+                            if (r == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+                            n += r
+                        }
+                        require(n == out.size) { "Couldn't unpack ${e.name}" }
+                    } finally {
+                        inflater.end()
+                    }
+                    out
+                }
+                else -> error("${e.name}: unsupported zip method ${e.method}")
+            }
+        }
+
+        private fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+        private fun le32(b: ByteArray, o: Int) = le16(b, o) or (le16(b, o + 2) shl 16)
     }
 
     @Volatile private var loadedVersion: String? = null
 
     /**
      * In the game process, before the game starts: makes FMOD available when the game in [gameDir] uses it and its
-     * files are on the device. Logs and carries on otherwise (the game then fails where it would without FMOD).
+     * files are on the device. Logs and carries on otherwise (the game then runs as it would without FMOD).
      */
     fun load(context: Context, gameDir: File) {
         val version = neededVersion(gameDir) ?: return
@@ -136,38 +222,14 @@ object PortHubFmod {
         }
         val d = dir(context, version)
         try {
-            val dex = File(d, DEX)
-            // Android 14 refuses dynamically loaded code that is writable.
-            dex.setWritable(false, false)
-            addDex(context, dex)
-            val fmod = Class.forName("org.fmod.FMOD", true, context.classLoader)
-            System.load(File(d, localName(LIB_FMOD)).absolutePath)
-            System.load(File(d, localName(LIB_STUDIO)).absolutePath)
-            fmod.getMethod("init", Context::class.java).invoke(null, context)
+            org.fmod.FMOD.init(context)
+            System.load(File(d, LIB_FMOD).absolutePath)
+            System.load(File(d, LIB_STUDIO).absolutePath)
             loadedVersion = version
             Log.i(TAG, "FMOD $version loaded from ${d.path}")
         } catch (t: Throwable) {
             Log.e(TAG, "Couldn't load FMOD $version", t)
         }
-    }
-
-    /** Appends [dex] to the app's class loader (the way multidex did), so org.fmod.* resolve like built-in classes. */
-    private fun addDex(context: Context, dex: File) {
-        val loader = context.classLoader as BaseDexClassLoader
-        val added = runCatching {
-            BaseDexClassLoader::class.java.getMethod("addDexPath", String::class.java).invoke(loader, dex.absolutePath)
-        }.isSuccess
-        if (added) return
-        val pathListField = BaseDexClassLoader::class.java.getDeclaredField("pathList").apply { isAccessible = true }
-        val appList = pathListField.get(loader)!!
-        val other = pathListField.get(DexClassLoader(dex.absolutePath, context.codeCacheDir.absolutePath, null, loader))!!
-        val elementsField = appList.javaClass.getDeclaredField("dexElements").apply { isAccessible = true }
-        val a = elementsField.get(appList) as Array<*>
-        val b = elementsField.get(other) as Array<*>
-        val merged = java.lang.reflect.Array.newInstance(a.javaClass.componentType!!, a.size + b.size)
-        for (i in a.indices) java.lang.reflect.Array.set(merged, i, a[i])
-        for (i in b.indices) java.lang.reflect.Array.set(merged, a.size + i, b[i])
-        elementsField.set(appList, merged)
     }
 
     /** (major, minor) from a Windows DLL's VS_FIXEDFILEINFO (signature 0xFEEF04BD). */
