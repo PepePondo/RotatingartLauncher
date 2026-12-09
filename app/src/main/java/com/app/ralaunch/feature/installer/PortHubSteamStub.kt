@@ -9,34 +9,48 @@ import java.io.File
  *
  * Android won't load native code from shared storage, where the launcher keeps games, so the library goes to
  * the app's private files and a Steamworks.NET.dll.config next to the game maps "steam_api" to it (Mono reads
- * per-assembly dllmaps). Only games that ship Steamworks.NET 20.x get the config; others keep their behaviour.
+ * per-assembly dllmaps). Games on the older Steamworks.NET (7.x-9.x, e.g. Celeste) call Steam through the CSteamworks
+ * wrapper instead; they get the stand-in CSteamworks (porthub/steam-stub/csteamworks_stub.c) the same way. Other games
+ * keep their behaviour.
  */
 object PortHubSteamStub {
     /** Sets the stand-in up for the game in [gameDir] when it needs it. Safe to call on every launch. */
     fun ensure(context: Context, gameDir: File) {
         dropStartupSection(gameDir)
         val steamworks = File(gameDir, "Steamworks.NET.dll")
-        if (!steamworks.isFile || !isVersion20(steamworks)) return
-        val lib = File(File(context.filesDir, "porthub"), "libsteam_api.so")
-        // Refreshed whenever the bundled copy changes (a launcher update).
-        val bundled = context.assets.open("porthub/libsteam_api.so").use { it.readBytes() }
-        if (!lib.isFile || !lib.readBytes().contentEquals(bundled)) {
-            lib.parentFile?.mkdirs()
-            lib.writeBytes(bundled)
-            lib.setReadable(true, false)
+        if (!steamworks.isFile) return
+        val maps = when {
+            isVersion20(steamworks) -> privateCopy(context, "libsteam_api.so").let { listOf("steam_api" to it, "steam_api64" to it) }
+            usesCSteamworks(steamworks) -> listOf("CSteamworks" to privateCopy(context, "libCSteamworks.so"))
+            else -> return
         }
         val config = File(gameDir, "Steamworks.NET.dll.config")
         val wanted = """<?xml version="1.0" encoding="utf-8"?>
 <!-- PortHub: Steam isn't on Android; map Steamworks.NET to PortHub's stand-in Steam API. -->
 <configuration>
-  <dllmap dll="steam_api" target="${lib.absolutePath}" />
-  <dllmap dll="steam_api64" target="${lib.absolutePath}" />
-</configuration>
+""" + maps.joinToString("") { (dll, lib) -> "  <dllmap dll=\"$dll\" target=\"${lib.absolutePath}\" />\n" } + """</configuration>
 """
         if (!config.isFile || config.readText() != wanted) config.writeText(wanted)
         // A copy next to the game can't be loaded from shared storage and only confuses things.
         File(gameDir, "libsteam_api.so").delete()
     }
+
+    /** Copies the bundled stand-in [name] to the app's private files, refreshed whenever a launcher update changes it. */
+    private fun privateCopy(context: Context, name: String): File {
+        val lib = File(File(context.filesDir, "porthub"), name)
+        val bundled = context.assets.open("porthub/$name").use { it.readBytes() }
+        if (!lib.isFile || !lib.readBytes().contentEquals(bundled)) {
+            lib.parentFile?.mkdirs()
+            lib.writeBytes(bundled)
+            lib.setReadable(true, false)
+        }
+        return lib
+    }
+
+    /** The older Steamworks.NET imports its native calls from "CSteamworks" (stored as ASCII in the metadata). */
+    private fun usesCSteamworks(dll: File): Boolean = runCatching {
+        String(dll.readBytes(), Charsets.ISO_8859_1).contains("CSteamworks\u0000")
+    }.getOrDefault(false)
 
     /**
      * Windows .exe.config files carry a <startup\b> block (which .NET Framework to use). The launcher's Mono has no
