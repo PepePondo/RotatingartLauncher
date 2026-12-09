@@ -56,11 +56,13 @@
             </intent-filter>
         </activity>
         
-        <!-- PortHub: started by PortHub with a game's ZIP path; asks for All files access, then adds and launches it -->
+        <!-- PortHub: started by PortHub with a game's ZIP path. Does the first-run steps as pop-ups over PortHub,
+             then adds and launches the game, so the launcher's own screens never show. -->
         <activity
             android:name=".feature.installer.PortHubLaunchActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- 主活动 (纯 Compose 版本) -->
         <activity
