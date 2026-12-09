@@ -107,8 +107,8 @@ class PortHubLaunchActivity : ComponentActivity() {
             .show()
     }
 
-    /** The launcher's first-run unpack of its .NET and Mono runtimes, shown as a progress dialog. */
-    private fun unpackRuntime() {
+    /** Shows a progress dialog titled [title]; the returned function updates its bar (0-100) and message. */
+    private fun showProgress(title: String): (String, Int) -> Unit {
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         val label = TextView(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
         val pad = (24 * resources.displayMetrics.density).toInt()
@@ -118,18 +118,25 @@ class PortHubLaunchActivity : ComponentActivity() {
             addView(bar)
             addView(label)
         }
+        dialog?.dismiss()
         dialog = AlertDialog.Builder(this)
-            .setTitle("Preparing the game engine (first time only)")
+            .setTitle(title)
             .setView(content)
             .setCancelable(false)
             .show()
+        return { message, percent ->
+            bar.progress = percent
+            label.text = message
+        }
+    }
+
+    /** The launcher's first-run unpack of its .NET and Mono runtimes, shown as a progress dialog. */
+    private fun unpackRuntime() {
+        val update = showProgress("Preparing the game engine (first time only)")
         initViewModel.markPermissions(true)
         initViewModel.startExtraction()
         lifecycleScope.launch {
-            initViewModel.uiState.collect { state ->
-                bar.progress = state.overallProgress
-                label.text = state.statusMessage
-            }
+            initViewModel.uiState.collect { state -> update(state.statusMessage, state.overallProgress) }
         }
         lifecycleScope.launch {
             val done = initViewModel.uiState.first { it.isComplete || it.error != null }
@@ -139,12 +146,19 @@ class PortHubLaunchActivity : ComponentActivity() {
     }
 
     private fun startGame(path: String) {
+        var update: ((String, Int) -> Unit)? = null
         PortHubGameLaunch.run(this, path,
             onStarted = { finish() },
-            onFailed = { message -> showError(message) })
+            onFailed = { message -> showError(message) },
+            // Only the first launch adds the game, so the dialog only shows then.
+            onProgress = { message, percent ->
+                val u = update ?: showProgress("Adding the game (first time only)").also { update = it }
+                u(message, percent)
+            })
     }
 
     private fun showError(message: String) {
+        dialog?.dismiss()
         dialog = AlertDialog.Builder(this)
             .setTitle("PortHub")
             .setMessage(message)
