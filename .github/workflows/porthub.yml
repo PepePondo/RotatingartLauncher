@@ -110,7 +110,7 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/porthub
           "$ANDROID_HOME/ndk/28.0.13004108/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
-            -shared -fPIC -O2 -Wl,-soname,libsteam_api.so -o app/src/main/assets/porthub/libsteam_api.so porthub/steam-stub/steam_api_stub.c
+            -shared -fPIC -O2 -Wl,-soname,libsteam_api.so -o app/src/main/assets/porthub/libsteam_api.so porthub/steam-stub/steam_api_stub.c porthub/steam-stub/remote_storage.c
           "$ANDROID_HOME/ndk/28.0.13004108/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"             -shared -fPIC -O2 -Wl,-soname,libCSteamworks.so -o app/src/main/assets/porthub/libCSteamworks.so porthub/steam-stub/csteamworks_stub.c
 
       - name: Mono text encodings (I18N, from Debian's Mono packages)

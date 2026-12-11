@@ -76,17 +76,34 @@ object PortHubGameLaunch {
                 }
                 if (existing != null) {
                     prefs.edit().putString(KEY_ADDED_PREFIX + path, existing.id).apply()
-                    start(activity, repo, existing, onStarted, onFailed, onProgress)
+                    start(activity, repo, existing, zip, onStarted, onFailed, onProgress)
                 } else {
                     install(activity, repo, zip, onFailed, onProgress) { game ->
                         prefs.edit().putString(KEY_ADDED_PREFIX + path, game.id).apply()
-                        start(activity, repo, game, onStarted, onFailed, onProgress)
+                        start(activity, repo, game, zip, onStarted, onFailed, onProgress)
                     }
                 }
             } finally {
                 running = false
             }
         }
+    }
+
+    /**
+     * The game's home and XDG folders, where .NET/FNA games keep their saves (SpecialFolder.Personal,
+     * ApplicationData, LocalApplicationData), go to PortHub/<Game>/Saves next to PortHub's copy of the game: on
+     * shared storage, where PortHub puts Steam Cloud saves and where they survive the launcher being uninstalled.
+     * Stored on the game, since the game screen reads its env vars from the game list.
+     */
+    private suspend fun withSavesFolder(repo: IGameRepositoryServiceV3, game: GameItem, zip: File): GameItem {
+        val saves = File(zip.absoluteFile.parentFile, "Saves")
+        runCatching { saves.mkdirs() }
+        val env = mapOf("HOME" to saves.path, "XDG_DATA_HOME" to saves.path, "XDG_CONFIG_HOME" to saves.path)
+        if (env.all { (k, v) -> game.gameEnvVars[k] == v }) return game
+        val updated = game.copy(gameEnvVars = game.gameEnvVars + env)
+        val index = repo.games.value.indexOfFirst { it.id == game.id }.coerceAtLeast(0)
+        withContext(Dispatchers.IO) { repo.upsert(updated, index) }
+        return updated
     }
 
     private fun isCeleste(zip: File) = zip.name.equals("Celeste.zip", ignoreCase = true)
@@ -148,9 +165,10 @@ object PortHubGameLaunch {
         withContext(Dispatchers.IO) { repo.upsert(game, if (index < 0) 0 else index) }
     }
 
-    private suspend fun start(activity: ComponentActivity, repo: IGameRepositoryServiceV3, game: GameItem,
+    private suspend fun start(activity: ComponentActivity, repo: IGameRepositoryServiceV3, added: GameItem, zip: File,
                               onStarted: () -> Unit, onFailed: (String) -> Unit,
                               onProgress: (String, Int) -> Unit) {
+        val game = withSavesFolder(repo, added, zip)
         useMonoForCeleste(repo, game)
         val gameDir = game.gameExePathFull?.let { File(it).parentFile }
         // Games added before the stand-in Steam API was set up get it now.
