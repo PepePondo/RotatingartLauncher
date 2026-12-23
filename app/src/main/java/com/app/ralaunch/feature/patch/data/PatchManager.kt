@@ -344,7 +344,8 @@ class PatchManager @JvmOverloads constructor(
                                         val installedVersion = installedPatch.manifest.version
                                         val bundledVersion = manifest.version
                                         val cmp = PatchManifest.compareVersions(bundledVersion, installedVersion)
-                                        if (cmp > 0) {
+                                        // PortHub: a patch changed without a new version is new too, or updated launchers keep the old one.
+                                        if (cmp > 0 || (cmp == 0 && !sameFiles(patchZip.toFile(), installedPatch.patchPath.toFile()))) {
                                             AppLog.i(TAG, "检测到补丁更新: ${manifest.id} (${installedVersion} -> ${bundledVersion})，正在自动更新...")
                                             patchManager.installPatch(patchZip)
                                         } else {
@@ -359,6 +360,16 @@ class PatchManager @JvmOverloads constructor(
                 }
             }
         }
+
+        /** PortHub: whether the patch in [zip] is what's installed in [dir]. */
+        internal fun sameFiles(zip: java.io.File, dir: java.io.File): Boolean = runCatching {
+            java.util.zip.ZipFile(zip).use { z ->
+                z.entries().asSequence().filter { !it.isDirectory }.all { e ->
+                    val f = java.io.File(dir, e.name)
+                    f.isFile && f.length() == e.size && z.getInputStream(e).use { it.readBytes() }.contentEquals(f.readBytes())
+                }
+            }
+        }.getOrDefault(true)
 
         /**
          * Construct the environment variable string for startup hooks from a list of patches.

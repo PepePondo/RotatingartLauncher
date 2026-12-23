@@ -34,6 +34,7 @@ namespace PortHubCobaltCorePatch
                 if (field == null)
                 {
                     SteamLibrary.Install();
+                    ScreenSize.Install();
                     Console.WriteLine("[PortHub] Cobalt Core: FeatureFlags.OverrideSaveLocation not found; saves stay in the default folder");
                     return 0;
                 }

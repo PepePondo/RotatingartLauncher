@@ -57,6 +57,11 @@ class GameFullscreenManager(private val activity: Activity) {
     fun onWindowFocusChanged(hasFocus: Boolean) {
         if (hasFocus) {
             try { enableFullscreen() } catch (_: Exception) {}
+            // PortHub: back from another app, Android can show its bars again after this; they then covered the game.
+            val decor = activity.window.decorView
+            for (delay in longArrayOf(400, 1200, 2500)) {
+                decor.postDelayed({ if (activity.hasWindowFocus()) enableFullscreen() }, delay)
+            }
         }
     }
 }
