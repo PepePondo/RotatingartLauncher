@@ -17,6 +17,12 @@ class PortHubGameLaunchTest {
         assertNull(PortHubGameLaunch.contentsOf(File("missing.zip")))
     }
 
+    @Test fun `one file is one game, however it is named`() {
+        val f = File.createTempFile("game", ".zip")
+        assertEquals(PortHubGameLaunch.realPath(f.path), PortHubGameLaunch.realPath("${f.parent}/./x/../${f.name}"))
+        f.delete()
+    }
+
     private fun zip(time: Long, vararg files: Pair<String, String>): String? {
         val f = File.createTempFile("game", ".zip")
         ZipOutputStream(f.outputStream()).use { z ->

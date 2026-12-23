@@ -51,13 +51,15 @@ object PortHubGameLaunch {
     }
 
     /**
-     * Adds the game in the ZIP at [path] the first time, then starts it. [onStarted] runs once the game's activity
+     * Adds the game in the ZIP at [requestedPath] the first time, then starts it. [onStarted] runs once the game's activity
      * has been started, [onFailed] with a message to show otherwise.
      */
-    fun run(activity: ComponentActivity, path: String, onStarted: () -> Unit, onFailed: (String) -> Unit,
+    fun run(activity: ComponentActivity, requestedPath: String, onStarted: () -> Unit, onFailed: (String) -> Unit,
             onProgress: (String, Int) -> Unit = { _, _ -> }) {
         if (running) return
         openedByPortHub = true
+        // /sdcard and /storage/emulated/0 are the same place: one file is one game, however it was named.
+        val path = realPath(requestedPath)
         val zip = File(path)
         if (!zip.isFile) {
             onFailed("PortHub's copy of the game wasn't found at $path. Set it up again in PortHub.")
@@ -100,6 +102,8 @@ object PortHubGameLaunch {
             }
         }
     }
+
+    internal fun realPath(path: String): String = runCatching { File(path).canonicalPath }.getOrDefault(path)
 
     /** Stands for what's in [zip]: names, sizes and checksums from its list, not the times, which change with every copy. */
     internal fun contentsOf(zip: File): String? = runCatching {
