@@ -10,7 +10,8 @@
     "methodName": "Initialize"
   },
   "targetGames": [
-    "PortHub_CobaltCore"
+    "PortHub_CobaltCore",
+    "PortHub_DotNet"
   ],
   "priority": 40,
   "enabled": true

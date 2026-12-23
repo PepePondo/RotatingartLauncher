@@ -22,6 +22,8 @@ object InstallPluginRegistry {
         registerPlugin(com.app.ralaunch.feature.installer.plugins.PortHubFnaInstallPlugin())
         // PortHub: .NET games shipped as one self-contained .exe (Cobalt Core).
         registerPlugin(com.app.ralaunch.feature.installer.plugins.PortHubDotNetBundleInstallPlugin())
+        // PortHub: the same as a folder of files (MonoGame games on .NET, such as Solar 2).
+        registerPlugin(com.app.ralaunch.feature.installer.plugins.PortHubDotNetFolderInstallPlugin())
     }
     
     /**

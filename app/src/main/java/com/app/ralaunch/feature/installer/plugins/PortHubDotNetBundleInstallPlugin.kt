@@ -249,7 +249,7 @@ class PortHubDotNetBundleInstallPlugin : BaseInstallPlugin() {
         }
 
         /** File names the bundle's runtime packs (runtimepack.*) contribute, per its deps.json. */
-        private fun runtimePackFiles(deps: JSONObject): Set<String> {
+        internal fun runtimePackFiles(deps: JSONObject): Set<String> {
             val out = HashSet<String>()
             val targets = deps.optJSONObject("targets") ?: return out
             for (t in targets.keys()) {
@@ -266,7 +266,7 @@ class PortHubDotNetBundleInstallPlugin : BaseInstallPlugin() {
         }
 
         /** A self-contained runtimeconfig (includedFrameworks) turned into one that uses the installed .NET. */
-        private fun frameworkDependent(json: String): String {
+        internal fun frameworkDependent(json: String): String {
             val root = JSONObject(json)
             val options = root.optJSONObject("runtimeOptions") ?: JSONObject().also { root.put("runtimeOptions", it) }
             val included = options.optJSONArray("includedFrameworks")

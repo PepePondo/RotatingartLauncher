@@ -12,7 +12,8 @@
   "targetGames": [
     "StardewValley",
     "SMAPI",
-    "PortHub_CobaltCore"
+    "PortHub_CobaltCore",
+    "PortHub_DotNet"
   ],
   "priority": 50,
   "enabled": true
