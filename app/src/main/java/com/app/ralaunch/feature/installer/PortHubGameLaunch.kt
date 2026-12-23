@@ -17,6 +17,8 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 /**
  * PortHub: starts the game PortHub asked for. [PortHubLaunchActivity] calls [run] directly; [maybeRun] still serves
@@ -29,6 +31,7 @@ object PortHubGameLaunch {
     const val PREFS = "porthub"
     const val KEY_PENDING = "pending_game"
     private const val KEY_ADDED_PREFIX = "added:"
+    private const val KEY_CONTENTS_PREFIX = "contents:"
 
     @Volatile private var running = false
 
@@ -74,12 +77,21 @@ object PortHubGameLaunch {
                     withContext(Dispatchers.IO) { repo.deleteGameFiles(existing!!); repo.removeById(existing!!.id) }
                     existing = null
                 }
-                if (existing != null) {
-                    prefs.edit().putString(KEY_ADDED_PREFIX + path, existing.id).apply()
+                val contents = withContext(Dispatchers.IO) { contentsOf(zip) }
+                val added = prefs.getString(KEY_CONTENTS_PREFIX + path, null)
+                // PortHub set the game up again with an update: add it afresh, or the old version would keep starting.
+                // Saves are next to the ZIP, not in the copy. Celeste's copy has Everest and the player's mods in it, so it stays.
+                val old = existing?.takeIf { !isCeleste(zip) && contents != null && added != null && contents != added }
+                if (existing != null && old == null) {
+                    prefs.edit().putString(KEY_ADDED_PREFIX + path, existing.id).apply {
+                        if (added == null && contents != null) putString(KEY_CONTENTS_PREFIX + path, contents)
+                    }.apply()
                     start(activity, repo, existing, zip, onStarted, onFailed, onProgress)
                 } else {
                     install(activity, repo, zip, onFailed, onProgress) { game ->
-                        prefs.edit().putString(KEY_ADDED_PREFIX + path, game.id).apply()
+                        prefs.edit().putString(KEY_ADDED_PREFIX + path, game.id).putString(KEY_CONTENTS_PREFIX + path, contents).apply()
+                        // Only once the new one is there, so a failed update leaves a game that starts.
+                        if (old != null && old.id != game.id) withContext(Dispatchers.IO) { repo.deleteGameFiles(old); repo.removeById(old.id) }
                         start(activity, repo, game, zip, onStarted, onFailed, onProgress)
                     }
                 }
@@ -88,6 +100,16 @@ object PortHubGameLaunch {
             }
         }
     }
+
+    /** Stands for what's in [zip]: names, sizes and checksums from its list, not the times, which change with every copy. */
+    internal fun contentsOf(zip: File): String? = runCatching {
+        ZipFile(zip).use { z ->
+            val md = MessageDigest.getInstance("SHA-256")
+            z.entries().asSequence().filter { !it.isDirectory }.map { "${it.name}\n${it.size}\n${it.crc}\n" }.sorted()
+                .forEach { md.update(it.toByteArray()) }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }
+    }.getOrNull()
 
     /**
      * The game's home and XDG folders, where .NET/FNA games keep their saves (SpecialFolder.Personal,

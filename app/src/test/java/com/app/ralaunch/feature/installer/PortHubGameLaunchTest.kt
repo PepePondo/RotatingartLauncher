@@ -1,0 +1,27 @@
+package com.app.ralaunch.feature.installer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class PortHubGameLaunchTest {
+    @Test fun `only a change of contents counts as an update`() {
+        val first = zip(1_000_000_000_000, "Game.exe" to "one", "Content/a" to "x")
+        assertEquals(first, zip(1_100_000_000_000, "Content/a" to "x", "Game.exe" to "one"))
+        assertNotEquals(first, zip(1_000_000_000_000, "Game.exe" to "two", "Content/a" to "x"))
+        assertNotEquals(first, zip(1_000_000_000_000, "Game.exe" to "one"))
+        assertNull(PortHubGameLaunch.contentsOf(File("missing.zip")))
+    }
+
+    private fun zip(time: Long, vararg files: Pair<String, String>): String? {
+        val f = File.createTempFile("game", ".zip")
+        ZipOutputStream(f.outputStream()).use { z ->
+            for ((name, text) in files) { z.putNextEntry(ZipEntry(name).also { it.time = time }); z.write(text.toByteArray()); z.closeEntry() }
+        }
+        return PortHubGameLaunch.contentsOf(f).also { f.delete() }
+    }
+}
