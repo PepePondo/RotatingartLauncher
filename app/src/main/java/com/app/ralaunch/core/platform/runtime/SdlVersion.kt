@@ -34,6 +34,17 @@ object SdlVersion {
             !metadata.contains("\u0000SDL3_FNAPlatform\u0000")
     }
 
+    /**
+     * PortHub: some games choose FNA's SDL3 themselves (Salt and Sanctuary sets FNA_PLATFORM_BACKEND when it starts),
+     * so with SDL2 a second SDL would load, one Android never set up. Strings in a .NET program are UTF-16, each
+     * after its length and followed by one more byte: the value comes right after the name.
+     */
+    fun choosesSdl3(assembly: File): Boolean = runCatching {
+        assembly.readText(Charsets.ISO_8859_1).contains(utf16("FNA_PLATFORM_BACKEND") + "\u0000" + "\u0009" + utf16("SDL3"))
+    }.getOrDefault(false)
+
+    private fun utf16(s: String) = String(s.toByteArray(Charsets.UTF_16LE), Charsets.ISO_8859_1)
+
     private fun findFna(assembly: File): File? {
         val directory = assembly.parentFile ?: return null
         directory.resolve("FNA.dll").takeIf { it.isFile }?.let { return it }

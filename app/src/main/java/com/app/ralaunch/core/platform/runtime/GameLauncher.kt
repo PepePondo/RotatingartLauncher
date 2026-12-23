@@ -333,6 +333,7 @@ object GameLauncher {
                 // MonoMod 路径，供补丁的 AssemblyResolve 使用
                 // MonoMod path, used by patch's AssemblyResolve
                 "MONOMOD_PATH" to monoModPath,
+                "PORTHUB_STEAM_API" to com.app.ralaunch.feature.installer.PortHubSteamStub.library(appContext).path,
 
                 // 触摸输入配置
                 // Touch input configuration

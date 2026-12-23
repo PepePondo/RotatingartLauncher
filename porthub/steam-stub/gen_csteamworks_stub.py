@@ -4,15 +4,18 @@ which calls Steam through the CSteamworks wrapper instead of steam_api's flat AP
 Input: a tab-separated list of Steamworks.NET.dll's P/Invoke imports (module, entry point, managed return type,
 parameter count), one per line. Same rules as gen_steam_stub.py: everything returns "nothing", Init succeeds,
 RestartAppIfNecessary says no, the pipe and user handles are 1; the game language is "english".
+
+Versions of Steamworks.NET differ in what they import: functions already in the output file are kept, so running
+this for another game's version adds what's missing (Celeste and Salt and Sanctuary so far).
 """
-import sys
+import os, re, sys
 src, out = sys.argv[1], sys.argv[2]
 seen = {}
 for line in open(src, encoding='utf-8'):
     parts = line.rstrip('\n').split('\t')
     if len(parts) >= 3 and parts[0] == 'CSteamworks':
         seen.setdefault(parts[1], parts[2])
-TRUE = {'Init', 'IsSteamRunning'}
+TRUE = {'Init', 'InitSafe', 'IsSteamRunning'}
 ONE = {'GetHSteamPipe_', 'GetHSteamUser_', 'Steam_GetHSteamUserCurrent_', 'ISteamUser_GetHSteamUser',
        'GameServer_GetHSteamPipe', 'GameServer_GetHSteamUser'}
 STRINGS = {'ISteamApps_GetCurrentGameLanguage': 'english', 'ISteamApps_GetAvailableGameLanguages': 'english',
@@ -26,8 +29,13 @@ lines = [
     '#define EXPORT __attribute__((visibility("default")))',
     '',
 ]
-for name, ret in sorted(seen.items()):
-    if name in STRINGS:
+kept = {}
+if os.path.exists(out):
+    kept = {m[1]: m[0] for m in re.finditer(r'^EXPORT [^(]*?(\w+)\(.*$', open(out, encoding='utf-8').read(), re.M)}
+for name, ret in sorted({**dict.fromkeys(kept), **seen}.items()):
+    if name in kept:
+        lines.append(kept[name])
+    elif name in STRINGS:
         lines.append(f'EXPORT const char *{name}(void) {{ return "{STRINGS[name]}"; }}')
     elif ret in ('Single', 'Double'):
         lines.append(f'EXPORT {"float" if ret == "Single" else "double"} {name}(void) {{ return 0; }}')
@@ -40,4 +48,4 @@ for name, ret in sorted(seen.items()):
     else:
         lines.append(f'EXPORT int64_t {name}(void) {{ return 0; }}')
 open(out, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
-print(len(seen), 'functions')
+print(len({**kept, **seen}), 'functions;', len(set(seen) - set(kept)), 'new')

@@ -33,6 +33,7 @@ namespace PortHubCobaltCorePatch
                 var field = flags?.GetField("OverrideSaveLocation", BindingFlags.Public | BindingFlags.Static);
                 if (field == null)
                 {
+                    SteamLibrary.Install();
                     Console.WriteLine("[PortHub] Cobalt Core: FeatureFlags.OverrideSaveLocation not found; saves stay in the default folder");
                     return 0;
                 }

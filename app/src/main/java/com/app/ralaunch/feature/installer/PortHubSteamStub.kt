@@ -14,9 +14,17 @@ import java.io.File
  * keep their behaviour.
  */
 object PortHubSteamStub {
+    /** Where [ensure] keeps the stand-in for the newer Steamworks.NET. */
+    fun library(context: Context) = File(File(context.filesDir, "porthub"), "libsteam_api.so")
+
     /** Sets the stand-in up for the game in [gameDir] when it needs it. Safe to call on every launch. */
     fun ensure(context: Context, gameDir: File) {
         dropStartupSection(gameDir)
+        if (gameDir.listFiles().orEmpty().any { it.name.endsWith(".runtimeconfig.json") }) {
+            // .NET reads no dllmaps: PortHub's patch (SteamLibrary.cs) looks for this copy.
+            privateCopy(context, "libsteam_api.so")
+            return
+        }
         val steamworks = File(gameDir, "Steamworks.NET.dll")
         if (!steamworks.isFile) return
         val maps = when {

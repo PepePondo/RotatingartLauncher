@@ -10,6 +10,7 @@ EXPORT int64_t GameServer_GetHSteamPipe(void) { return 1; }
 EXPORT int64_t GameServer_GetHSteamUser(void) { return 1; }
 EXPORT int64_t GameServer_GetSteamID(void) { return 0; }
 EXPORT int64_t GameServer_Init(void) { return 0; }
+EXPORT int64_t GameServer_InitSafe(void) { return 0; }
 EXPORT void GameServer_ReleaseCurrentThreadMemory(void) { }
 EXPORT void GameServer_RunCallbacks(void) { }
 EXPORT void GameServer_Shutdown(void) { }
@@ -77,8 +78,12 @@ EXPORT void *ISteamClient_GetISteamUserStats(void) { return porthub_zero; }
 EXPORT void *ISteamClient_GetISteamUtils(void) { return porthub_zero; }
 EXPORT void *ISteamClient_GetISteamVideo(void) { return porthub_zero; }
 EXPORT void ISteamClient_ReleaseUser(void) { }
+EXPORT void ISteamClient_Remove_SteamAPI_CPostAPIResultInProcess(void) { }
+EXPORT void ISteamClient_RunFrame(void) { }
 EXPORT void ISteamClient_SetLocalIPBinding(void) { }
 EXPORT void ISteamClient_SetWarningMessageHook(void) { }
+EXPORT void ISteamClient_Set_SteamAPI_CCheckCallbackRegisteredInProcess(void) { }
+EXPORT void ISteamClient_Set_SteamAPI_CPostAPIResultInProcess(void) { }
 EXPORT void ISteamController_ActivateActionSet(void) { }
 EXPORT int64_t ISteamController_GetActionSetHandle(void) { return 0; }
 EXPORT int64_t ISteamController_GetAnalogActionData(void) { return 0; }
@@ -86,6 +91,7 @@ EXPORT int64_t ISteamController_GetAnalogActionHandle(void) { return 0; }
 EXPORT int64_t ISteamController_GetAnalogActionOrigins(void) { return 0; }
 EXPORT int64_t ISteamController_GetConnectedControllers(void) { return 0; }
 EXPORT int64_t ISteamController_GetControllerForGamepadIndex(void) { return 0; }
+EXPORT int64_t ISteamController_GetControllerState(void) { return 0; }
 EXPORT int64_t ISteamController_GetCurrentActionSet(void) { return 0; }
 EXPORT int64_t ISteamController_GetDigitalActionData(void) { return 0; }
 EXPORT int64_t ISteamController_GetDigitalActionHandle(void) { return 0; }
@@ -97,6 +103,7 @@ EXPORT void *ISteamController_GetStringForActionOrigin(void) { return porthub_ze
 EXPORT int64_t ISteamController_Init(void) { return 0; }
 EXPORT void ISteamController_RunFrame(void) { }
 EXPORT void ISteamController_SetLEDColor(void) { }
+EXPORT void ISteamController_SetOverrideMode(void) { }
 EXPORT int64_t ISteamController_ShowAnalogActionOrigins(void) { return 0; }
 EXPORT int64_t ISteamController_ShowBindingPanel(void) { return 0; }
 EXPORT int64_t ISteamController_ShowDigitalActionOrigins(void) { return 0; }
@@ -350,6 +357,7 @@ EXPORT int64_t ISteamGameServerUtils_IsOverlayEnabled(void) { return 0; }
 EXPORT int64_t ISteamGameServerUtils_IsSteamInBigPictureMode(void) { return 0; }
 EXPORT int64_t ISteamGameServerUtils_IsSteamRunningInVR(void) { return 0; }
 EXPORT int64_t ISteamGameServerUtils_IsVRHeadsetStreamingEnabled(void) { return 0; }
+EXPORT void ISteamGameServerUtils_RunFrame(void) { }
 EXPORT void ISteamGameServerUtils_SetOverlayNotificationInset(void) { }
 EXPORT void ISteamGameServerUtils_SetOverlayNotificationPosition(void) { }
 EXPORT void ISteamGameServerUtils_SetVRHeadsetStreamingEnabled(void) { }
@@ -837,6 +845,7 @@ EXPORT int64_t ISteamUtils_IsOverlayEnabled(void) { return 0; }
 EXPORT int64_t ISteamUtils_IsSteamInBigPictureMode(void) { return 0; }
 EXPORT int64_t ISteamUtils_IsSteamRunningInVR(void) { return 0; }
 EXPORT int64_t ISteamUtils_IsVRHeadsetStreamingEnabled(void) { return 0; }
+EXPORT void ISteamUtils_RunFrame(void) { }
 EXPORT void ISteamUtils_SetOverlayNotificationInset(void) { }
 EXPORT void ISteamUtils_SetOverlayNotificationPosition(void) { }
 EXPORT void ISteamUtils_SetVRHeadsetStreamingEnabled(void) { }
@@ -848,6 +857,7 @@ EXPORT int64_t ISteamVideo_GetOPFStringForApp(void) { return 0; }
 EXPORT void ISteamVideo_GetVideoURL(void) { }
 EXPORT int64_t ISteamVideo_IsBroadcasting(void) { return 0; }
 EXPORT int64_t Init(void) { return 1; }
+EXPORT int64_t InitSafe(void) { return 1; }
 EXPORT int64_t IsSteamRunning(void) { return 1; }
 EXPORT void RegisterCallResult(void) { }
 EXPORT void RegisterCallback(void) { }
@@ -858,10 +868,38 @@ EXPORT void SetBreakpadAppID(void) { }
 EXPORT void SetMiniDumpComment(void) { }
 EXPORT void SetTryCatchCallbacks(void) { }
 EXPORT void Shutdown(void) { }
+EXPORT void *SteamAppList(void) { return porthub_zero; }
+EXPORT void *SteamApps(void) { return porthub_zero; }
+EXPORT void *SteamClientGameServer(void) { return porthub_zero; }
 EXPORT void *SteamClient_(void) { return porthub_zero; }
+EXPORT void *SteamController(void) { return porthub_zero; }
+EXPORT void *SteamFriends(void) { return porthub_zero; }
+EXPORT void *SteamGameServer(void) { return porthub_zero; }
 EXPORT void *SteamGameServerClient_(void) { return porthub_zero; }
+EXPORT void *SteamGameServerHTTP(void) { return porthub_zero; }
+EXPORT void *SteamGameServerInventory(void) { return porthub_zero; }
+EXPORT void *SteamGameServerNetworking(void) { return porthub_zero; }
+EXPORT void *SteamGameServerStats(void) { return porthub_zero; }
+EXPORT void *SteamGameServerUGC(void) { return porthub_zero; }
+EXPORT void *SteamGameServerUtils(void) { return porthub_zero; }
+EXPORT void *SteamHTMLSurface(void) { return porthub_zero; }
+EXPORT void *SteamHTTP(void) { return porthub_zero; }
 EXPORT void SteamInternal_CreateInterface_(void) { }
 EXPORT int64_t SteamInternal_GameServer_Init_(void) { return 0; }
+EXPORT void *SteamInventory(void) { return porthub_zero; }
+EXPORT void *SteamMatchmaking(void) { return porthub_zero; }
+EXPORT void *SteamMatchmakingServers(void) { return porthub_zero; }
+EXPORT void *SteamMusic(void) { return porthub_zero; }
+EXPORT void *SteamMusicRemote(void) { return porthub_zero; }
+EXPORT void *SteamNetworking(void) { return porthub_zero; }
+EXPORT void *SteamRemoteStorage(void) { return porthub_zero; }
+EXPORT void *SteamScreenshots(void) { return porthub_zero; }
+EXPORT void *SteamUGC(void) { return porthub_zero; }
+EXPORT void *SteamUnifiedMessages(void) { return porthub_zero; }
+EXPORT void *SteamUser(void) { return porthub_zero; }
+EXPORT void *SteamUserStats(void) { return porthub_zero; }
+EXPORT void *SteamUtils(void) { return porthub_zero; }
+EXPORT void *SteamVideo(void) { return porthub_zero; }
 EXPORT int64_t Steam_GetHSteamUserCurrent_(void) { return 1; }
 EXPORT void Steam_RegisterInterfaceFuncs_(void) { }
 EXPORT void Steam_RunCallbacks_(void) { }

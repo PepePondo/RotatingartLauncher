@@ -47,7 +47,7 @@ class GameLaunchManager(private val context: Context) {
         // RAL: 依据「SDL 版本」设置选择入口 Activity。
         //  - SDL3：GameActivity（继承 SDLActivity，Android 视频后端）
         //  - SDL2：GameActivitySdl2（org.libsdl.app2，Android 视频后端）
-        val effective = SettingsAccess.selectedSdlVersion
+        val effective = if (SdlVersion.choosesSdl3(gameFile)) SdlVersion.SDL3 else SettingsAccess.selectedSdlVersion
         if (effective == SdlVersion.SDL2) {
             AppLog.i(TAG, "SDL version: SDL2 (Android)")
             GameActivitySdl2.launch(context = context, gameStorageId = game.id)
