@@ -88,7 +88,10 @@ class TerrariaInstallPlugin : BaseInstallPlugin() {
                 if (!gameStorageRootFull.exists()) gameStorageRootFull.mkdirs()
                 
                 // 解压游戏本体
-                var terrariaExeParent: File? = extractGameFile(gameFile, gameStorageRootFull, callback)
+                // PortHub: its ZIP has the game at the top. tModLoader 1.4 looks for "Terraria" next to its own folder, as in GOG's installer.
+                val beside = modLoaderFile != null && gameFile.name.endsWith(".zip", true) && !isTModLoaderLegacy(modLoaderFile)
+                val gameRoot = if (beside) File(gameStorageRootFull, "Terraria").apply { mkdirs() } else gameStorageRootFull
+                var terrariaExeParent: File? = extractGameFile(gameFile, gameRoot, callback)
                 
                 if (terrariaExeParent == null) {
                     withContext(Dispatchers.Main) {

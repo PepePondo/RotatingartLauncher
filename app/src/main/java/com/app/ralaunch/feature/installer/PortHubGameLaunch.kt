@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import org.koin.core.context.GlobalContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -55,7 +56,7 @@ object PortHubGameLaunch {
      * has been started, [onFailed] with a message to show otherwise.
      */
     fun run(activity: ComponentActivity, requestedPath: String, onStarted: () -> Unit, onFailed: (String) -> Unit,
-            onProgress: (String, Int) -> Unit = { _, _ -> }) {
+            tModLoader: Boolean = false, onProgress: (String, Int) -> Unit = { _, _ -> }) {
         if (running) return
         openedByPortHub = true
         // /sdcard and /storage/emulated/0 are the same place: one file is one game, however it was named.
@@ -66,13 +67,15 @@ object PortHubGameLaunch {
             return
         }
         running = true
+        // Terraria with tModLoader is a game of its own here, next to plain Terraria from the same ZIP.
+        val key = if (tModLoader) "$path|tmodloader" else path
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val repo = GlobalContext.get().get<IGameRepositoryServiceV3>()
         activity.lifecycleScope.launch {
             try {
                 // The game list loads in the background; give it a moment on a cold start.
                 repeat(20) { if (repo.games.value.isEmpty()) delay(250) }
-                val storageId = prefs.getString(KEY_ADDED_PREFIX + path, null)
+                val storageId = prefs.getString(KEY_ADDED_PREFIX + key, null)
                 var existing = repo.games.value.firstOrNull { it.id == storageId } ?: earlierCelesteImport(repo, zip)
                 // Builds before the Everest route added the original Celeste, which doesn't run here: replace it.
                 if (existing != null && isCeleste(zip) && existing.gameId.equals("Celeste", true)) {
@@ -80,18 +83,18 @@ object PortHubGameLaunch {
                     existing = null
                 }
                 val contents = withContext(Dispatchers.IO) { contentsOf(zip) }
-                val added = prefs.getString(KEY_CONTENTS_PREFIX + path, null)
+                val added = prefs.getString(KEY_CONTENTS_PREFIX + key, null)
                 // PortHub set the game up again with an update: add it afresh, or the old version would keep starting.
                 // Saves are next to the ZIP, not in the copy. Celeste's copy has Everest and the player's mods in it, so it stays.
                 val old = existing?.takeIf { !isCeleste(zip) && contents != null && added != null && contents != added }
                 if (existing != null && old == null) {
-                    prefs.edit().putString(KEY_ADDED_PREFIX + path, existing.id).apply {
-                        if (added == null && contents != null) putString(KEY_CONTENTS_PREFIX + path, contents)
+                    prefs.edit().putString(KEY_ADDED_PREFIX + key, existing.id).apply {
+                        if (added == null && contents != null) putString(KEY_CONTENTS_PREFIX + key, contents)
                     }.apply()
                     start(activity, repo, existing, zip, onStarted, onFailed, onProgress)
                 } else {
-                    install(activity, repo, zip, onFailed, onProgress) { game ->
-                        prefs.edit().putString(KEY_ADDED_PREFIX + path, game.id).putString(KEY_CONTENTS_PREFIX + path, contents).apply()
+                    install(activity, repo, zip, tModLoader, onFailed, onProgress) { game ->
+                        prefs.edit().putString(KEY_ADDED_PREFIX + key, game.id).putString(KEY_CONTENTS_PREFIX + key, contents).apply()
                         // Only once the new one is there, so a failed update leaves a game that starts.
                         if (old != null && old.id != game.id) withContext(Dispatchers.IO) { repo.deleteGameFiles(old); repo.removeById(old.id) }
                         start(activity, repo, game, zip, onStarted, onFailed, onProgress)
@@ -124,12 +127,33 @@ object PortHubGameLaunch {
     private suspend fun withSavesFolder(repo: IGameRepositoryServiceV3, game: GameItem, zip: File): GameItem {
         val saves = File(zip.absoluteFile.parentFile, "Saves")
         runCatching { saves.mkdirs() }
-        val env = mapOf("HOME" to saves.path, "XDG_DATA_HOME" to saves.path, "XDG_CONFIG_HOME" to saves.path)
+        val env = mapOf("HOME" to saves.path, "XDG_DATA_HOME" to saves.path, "XDG_CONFIG_HOME" to saves.path) +
+            // When Steam last confirmed the player's own Terraria, for tModLoader's check (TModLoaderPatch).
+            PortHubSteamAnswer.env(zip)
         if (env.all { (k, v) -> game.gameEnvVars[k] == v }) return game
         val updated = game.copy(gameEnvVars = game.gameEnvVars + env)
         val index = repo.games.value.indexOfFirst { it.id == game.id }.coerceAtLeast(0)
         withContext(Dispatchers.IO) { repo.upsert(updated, index) }
         return updated
+    }
+
+    /**
+     * Terraria starts at 800x720, stretched over the screen. Before its first start (and tModLoader's) it gets the screen's shape, 720
+     * high to keep its text readable; the player's later choice in its Video settings stays.
+     */
+    internal fun setFirstTerrariaSize(saves: File, screenWidth: Int, screenHeight: Int) {
+        val long = maxOf(screenWidth, screenHeight)
+        val short = minOf(screenWidth, screenHeight)
+        if (short <= 0) return
+        val width = (720f * long / short).toInt().coerceIn(800, 1920) / 2 * 2
+        for (folder in listOf(saves, File(saves, "tModLoader"))) {
+            val config = File(folder, "config.json")
+            if (config.exists()) continue
+            folder.mkdirs()
+            // Without a version tModLoader calls the file incomplete. From 2023.9 on it neither copies saves for Terraria 1.4.3
+            // nor shows its welcome page, whose button a controller can't press.
+            config.writeText("{\n  \"LastLaunchedTModLoaderVersion\": \"2023.9\",\n  \"DisplayWidth\": $width,\n  \"DisplayHeight\": 720\n}\n")
+        }
     }
 
     private fun isCeleste(zip: File) = zip.name.equals("Celeste.zip", ignoreCase = true)
@@ -158,10 +182,25 @@ object PortHubGameLaunch {
             }
             if (url != null) break
         }
-        val out = File(cacheDir, "everest-main.zip")
-        val conn = URL(url ?: error("No stable Everest release found")).openConnection() as HttpURLConnection
+        return fetch(url ?: error("No stable Everest release found"), File(cacheDir, "everest-main.zip"),
+            "Downloading the Everest mod loader (${tag.removePrefix("stable-")})", onProgress)
+    }
+
+    /** Downloads the newest stable tModLoader, from its own GitHub releases, to the app's cache. */
+    private fun downloadTModLoader(cacheDir: File, onProgress: (String, Int) -> Unit): File {
+        val api = URL("https://api.github.com/repos/tModLoader/tModLoader/releases/latest").openConnection() as HttpURLConnection
+        api.setRequestProperty("Accept", "application/vnd.github+json")
+        val release = JSONObject(api.inputStream.bufferedReader().use { it.readText() })
+        val assets = release.getJSONArray("assets")
+        val asset = (0 until assets.length()).map(assets::getJSONObject).firstOrNull { it.optString("name") == "tModLoader.zip" }
+            ?: error("the release has no tModLoader.zip")
+        return fetch(asset.getString("browser_download_url"), File(cacheDir, "tModLoader.zip"),
+            "Downloading tModLoader ${release.optString("tag_name").removePrefix("v")}", onProgress)
+    }
+
+    private fun fetch(url: String, out: File, label: String, onProgress: (String, Int) -> Unit): File {
+        val conn = URL(url).openConnection() as HttpURLConnection
         val total = conn.contentLengthLong
-        val label = "Downloading the Everest mod loader (${tag.removePrefix("stable-")})"
         conn.inputStream.use { input ->
             out.outputStream().use { output ->
                 val buf = ByteArray(1 shl 16)
@@ -177,6 +216,7 @@ object PortHubGameLaunch {
                 }
             }
         }
+        if (total > 0 && out.length() != total) error("the download was cut short")
         return out
     }
 
@@ -195,6 +235,10 @@ object PortHubGameLaunch {
                               onStarted: () -> Unit, onFailed: (String) -> Unit,
                               onProgress: (String, Int) -> Unit) {
         val game = withSavesFolder(repo, added, zip)
+        if (zip.name.equals("Terraria.zip", ignoreCase = true)) {
+            @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also { activity.windowManager.defaultDisplay.getRealMetrics(it) }
+            withContext(Dispatchers.IO) { runCatching { setFirstTerrariaSize(File(zip.absoluteFile.parentFile, "Saves/Terraria"), screen.widthPixels, screen.heightPixels) } }
+        }
         useMonoForCeleste(repo, game)
         val gameDir = game.gameExePathFull?.let { File(it).parentFile }
         // Games added before the stand-in Steam API was set up get it now.
@@ -214,23 +258,29 @@ object PortHubGameLaunch {
         if (GameLaunchManager(activity).launchGame(game)) onStarted() else onFailed("Couldn't start ${game.displayedName}.")
     }
 
-    private suspend fun install(activity: ComponentActivity, repo: IGameRepositoryServiceV3, zip: File,
+    private suspend fun install(activity: ComponentActivity, repo: IGameRepositoryServiceV3, zip: File, tModLoader: Boolean,
                                 onFailed: (String) -> Unit, report: (String, Int) -> Unit,
                                 then: suspend (GameItem) -> Unit) {
-        val everest = if (!isCeleste(zip)) null else try {
+        val loader = try {
             withContext(Dispatchers.IO) {
-                downloadEverest(activity.cacheDir) { m, p -> activity.runOnUiThread { report(m, p) } }
+                val progress = { m: String, p: Int -> activity.runOnUiThread { report(m, p) } }
+                when {
+                    isCeleste(zip) -> downloadEverest(activity.cacheDir, progress)
+                    tModLoader -> downloadTModLoader(activity.cacheDir, progress)
+                    else -> null
+                }
             }
         } catch (e: Exception) {
-            onFailed("Couldn't download the Everest mod loader Celeste runs with here (${e.message}). Check the internet connection and try again.")
+            val name = if (tModLoader) "tModLoader" else "the Everest mod loader Celeste runs with here"
+            onFailed("Couldn't download $name (${e.message}). Check the internet connection and try again.")
             return
         }
         report("Adding ${zip.nameWithoutExtension}…", 0)
-        GameInstaller(repo).install(zip.absolutePath, everest?.absolutePath, object : InstallCallback {
+        GameInstaller(repo).install(zip.absolutePath, loader?.absolutePath, object : InstallCallback {
             override fun onProgress(message: String, progress: Int) = report(message, progress)
 
             override fun onComplete(gameItem: GameItem) {
-                everest?.delete()
+                loader?.delete()
                 activity.lifecycleScope.launch {
                     withContext(Dispatchers.IO) { repo.upsert(gameItem, 0) }
                     then(gameItem)

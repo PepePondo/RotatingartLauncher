@@ -317,7 +317,36 @@ public static class Patcher
             Console.WriteLine("[TModLoaderPatch] WARNING: CheckGoG method not found");
         }
 
+        // PortHub: the Steam client tModLoader would ask isn't on Android; Steam's own answer, passed on by PortHub, takes its place.
+        var checkSteam = t.GetMethod("CheckSteam", flags);
+        if (checkSteam != null) _harmony!.Patch(checkSteam, prefix: new HarmonyMethod(typeof(Patcher), nameof(CheckSteam_Prefix)));
+
         Console.WriteLine("[TModLoaderPatch] InstallVerifier mitigations applied!");
+    }
+
+    public static bool CheckSteam_Prefix()
+    {
+        if (SteamConfirmedTerraria())
+        {
+            Console.WriteLine("[TModLoaderPatch] CheckSteam: Steam confirmed that the player has Terraria");
+            return false;
+        }
+        NotConfirmed();
+        return false;
+    }
+
+    /// <summary>Ends the game with a message, through tModLoader's own error window.</summary>
+    private static void NotConfirmed()
+    {
+        const string message = "tModLoader needs Steam to confirm that you have Terraria.\n\n" +
+            "Connect to the internet, sign in to Steam in PortHub, and start the game from there.";
+        Console.WriteLine("[TModLoaderPatch] Steam hasn't confirmed Terraria; closing");
+        var exit = TmlAssembly.GetType("Terraria.ModLoader.Engine.ErrorReporting")
+            ?.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            .Where(m => m.Name == "FatalExit" && m.GetParameters().FirstOrDefault()?.ParameterType == typeof(string))
+            .OrderBy(m => m.GetParameters().Length).FirstOrDefault();
+        exit?.Invoke(null, new object?[] { message }.Concat(exit.GetParameters().Skip(1).Select(p => p.HasDefaultValue ? p.DefaultValue : null)).ToArray());
+        Environment.Exit(1);
     }
 
     /// <summary>
@@ -334,16 +363,14 @@ public static class Patcher
             var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
             var t = TmlAssembly.GetType("Terraria.ModLoader.Engine.InstallVerifier");
             var vanillaExePathField = t.GetField("vanillaExePath", flags);
-            var steamHashField = t.GetField("steamHash", flags);
             var gogHashField = t.GetField("gogHash", flags);
 
             string? vanillaExePath = vanillaExePathField?.GetValue(null) as string;
-            byte[]? steamHash = steamHashField?.GetValue(null) as byte[];
 
             if (string.IsNullOrEmpty(vanillaExePath) || !File.Exists(vanillaExePath))
             {
-                Console.WriteLine($"[TModLoaderPatch] CheckGoG: vanillaExePath missing, skipping check");
-                return false;
+                Console.WriteLine($"[TModLoaderPatch] CheckGoG: vanillaExePath missing");
+                return true; // PortHub: tModLoader's own check decides
             }
 
             using var md5 = MD5.Create();
@@ -363,22 +390,33 @@ public static class Patcher
                 }
             }
 
-            if (steamHash != null && fileHash.SequenceEqual(steamHash))
+            // PortHub: a Steam copy needs Steam's yes, as on a PC. There's no Steam app to ask here, so PortHub asks Steam about the
+            // player's own account before each start and the launcher passes on when it last said yes.
+            if (SteamConfirmedTerraria())
             {
-                Console.WriteLine("[TModLoaderPatch] CheckGoG: Matched Steam hash");
+                Console.WriteLine("[TModLoaderPatch] CheckGoG: Steam confirmed that the player has Terraria");
                 return false;
             }
 
-            Console.WriteLine($"[TModLoaderPatch] CheckGoG WARNING: Unknown hash {fileHashHex}, allowing anyway");
+            Console.WriteLine($"[TModLoaderPatch] CheckGoG: {fileHashHex} isn't a known GOG version and Steam hasn't confirmed the game");
+            NotConfirmed();
             return false;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[TModLoaderPatch] CheckGoG error: {ex.Message}");
-            return false;
+            return true;
         }
     }
-    
+
+    /// <summary>A yes counts for 30 days, for playing without internet.</summary>
+    private static bool SteamConfirmedTerraria()
+    {
+        if (!long.TryParse(Environment.GetEnvironmentVariable("PORTHUB_STEAM_OWNS_TERRARIA"), out var at) || at <= 0) return false;
+        var age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at;
+        return age is > -86400 and < 30L * 86400;
+    }
+
     public static void SetResolveNativeLibraryHandler()
     {
 	    AssemblyLoadContext.Default.ResolvingUnmanagedDll += ResolveNativeLibrary;

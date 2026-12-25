@@ -23,6 +23,18 @@ class PortHubGameLaunchTest {
         f.delete()
     }
 
+    @Test fun `Terraria first gets the screen's shape, and keeps the player's size`() {
+        val saves = File.createTempFile("saves", "").also { it.delete() }
+        PortHubGameLaunch.setFirstTerrariaSize(saves, 1080, 1920)
+        val first = File(saves, "tModLoader/config.json")
+        assertEquals("{\"LastLaunchedTModLoaderVersion\":\"2023.9\",\"DisplayWidth\":1280,\"DisplayHeight\":720}", first.readText().filterNot { it.isWhitespace() })
+        assertEquals(first.readText(), File(saves, "config.json").readText())
+        first.writeText("mine")
+        PortHubGameLaunch.setFirstTerrariaSize(saves, 2340, 1080)
+        assertEquals("mine", first.readText())
+        saves.deleteRecursively()
+    }
+
     private fun zip(time: Long, vararg files: Pair<String, String>): String? {
         val f = File.createTempFile("game", ".zip")
         ZipOutputStream(f.outputStream()).use { z ->

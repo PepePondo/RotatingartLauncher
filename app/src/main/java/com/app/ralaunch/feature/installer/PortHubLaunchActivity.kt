@@ -38,6 +38,7 @@ class PortHubLaunchActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) PortHubSteamAnswer.take(this, intent)
         askedForAccess = savedInstanceState?.getBoolean("asked") ?: false
         if (!askedForAccess) next()
     }
@@ -150,6 +151,7 @@ class PortHubLaunchActivity : ComponentActivity() {
         PortHubGameLaunch.run(this, path,
             onStarted = { finish() },
             onFailed = { message -> showError(message) },
+            tModLoader = intent.getStringExtra(EXTRA_MOD_LOADER) == "tmodloader",
             // Only the first launch adds the game, so the dialog only shows then.
             onProgress = { message, percent ->
                 val u = update ?: showProgress("Setting up the game (first time only)").also { update = it }
@@ -169,5 +171,8 @@ class PortHubLaunchActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_GAME_PATH = "porthub_game_path"
+
+        /** "tmodloader": Terraria with tModLoader instead of plain Terraria. */
+        const val EXTRA_MOD_LOADER = "porthub_mod_loader"
     }
 }

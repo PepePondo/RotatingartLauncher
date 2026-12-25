@@ -145,7 +145,10 @@ class FloatingMenuState(
 
 @Composable
 fun rememberFloatingMenuState(
-    initialOffset: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Zero,
+    // PortHub: halfway down the left edge. In the corner it covered Terraria's first item.
+    initialOffset: androidx.compose.ui.geometry.Offset = with(androidx.compose.ui.platform.LocalConfiguration.current) {
+        androidx.compose.ui.geometry.Offset(0f, minOf(screenWidthDp, screenHeightDp) * 0.4f * densityDpi / 160f)
+    },
     initialExpanded: Boolean = false
 ): FloatingMenuState {
     return remember { FloatingMenuState(initialOffset, initialExpanded) }

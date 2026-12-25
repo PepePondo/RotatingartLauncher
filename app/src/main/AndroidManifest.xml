@@ -27,6 +27,11 @@
     <!-- gles 声明 -->
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
+    <!-- To check that Steam's answer about a game really comes from PortHub (PortHubSteamAnswer). -->
+    <queries>
+        <package android:name="dev.porthub" />
+    </queries>
+
     <application
         android:name=".RaLaunchApp"
         android:allowNativeHeapPointerTagging="false"
