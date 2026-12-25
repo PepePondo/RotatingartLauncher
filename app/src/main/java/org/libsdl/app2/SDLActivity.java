@@ -925,6 +925,20 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         return result;
     }
 
+    /** PortHub: from now on, a window size the game sets is put back to the screen's within a second. For FNA games on Mono. */
+    public static void keepWindowAtScreenSize() {
+        final SDLSurface surface = mSurface;
+        if (surface == null) return;
+        surface.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (surface != mSurface) return;
+                surface.sendSize();
+                surface.postDelayed(this, 1000);
+            }
+        }, 1000);
+    }
+
     // C functions we call
     public static native String nativeGetVersion();
     public static native int nativeSetupJNI();

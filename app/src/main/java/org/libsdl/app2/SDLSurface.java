@@ -111,6 +111,18 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         SDLActivity.onNativeSurfaceDestroyed();
     }
 
+    /**
+     * PortHub: tells SDL the surface's size again, as after a resize. SDL drops it when its window has that size already.
+     * A game that set another size for its window (Axiom Verge: 800x480) would otherwise be drawn in a corner.
+     */
+    void sendSize() {
+        if (!mIsSurfaceReady || SDLActivity.mSingleton == null) return;
+        DisplayMetrics real = new DisplayMetrics();
+        mDisplay.getRealMetrics(real);
+        SDLActivity.nativeSetScreenResolution((int) mWidth, (int) mHeight, real.widthPixels, real.heightPixels, mDisplay.getRefreshRate());
+        SDLActivity.onNativeResize();
+    }
+
     // Called when the surface is resized
     @Override
     public void surfaceChanged(SurfaceHolder holder,

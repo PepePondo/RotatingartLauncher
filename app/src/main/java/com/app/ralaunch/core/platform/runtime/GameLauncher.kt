@@ -434,6 +434,7 @@ object GameLauncher {
             lastUsedEngine = decodedRuntime.engine
 
             val result = if (decodedRuntime.isMono) {
+                org.libsdl.app2.SDLActivity.keepWindowAtScreenSize()
                 AppLog.i(
                     TAG,
                     "通过 Mono 启动程序集 / Launching assembly with Mono, version=${decodedRuntime.version}"
