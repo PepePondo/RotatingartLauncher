@@ -19,8 +19,6 @@ EXPORT int64_t SteamAPI_ISteamApps_BIsAppInstalled(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsCybercafe(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsDlcInstalled(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsLowViolence(void) { return 0; }
-EXPORT int64_t SteamAPI_ISteamApps_BIsSubscribed(void) { return 0; }
-EXPORT int64_t SteamAPI_ISteamApps_BIsSubscribedApp(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsSubscribedFromFamilySharing(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsSubscribedFromFreeWeekend(void) { return 0; }
 EXPORT int64_t SteamAPI_ISteamApps_BIsTimedTrial(void) { return 0; }

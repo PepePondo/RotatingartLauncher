@@ -128,7 +128,7 @@ object PortHubGameLaunch {
         val saves = File(zip.absoluteFile.parentFile, "Saves")
         runCatching { saves.mkdirs() }
         val env = mapOf("HOME" to saves.path, "XDG_DATA_HOME" to saves.path, "XDG_CONFIG_HOME" to saves.path) +
-            // When Steam last confirmed the player's own Terraria, for tModLoader's check (TModLoaderPatch).
+            // When Steam last confirmed the player's own copy, for games that ask (TModLoaderPatch, porthub/steam-stub/apps.c).
             PortHubSteamAnswer.env(zip)
         if (env.all { (k, v) -> game.gameEnvVars[k] == v }) return game
         val updated = game.copy(gameEnvVars = game.gameEnvVars + env)

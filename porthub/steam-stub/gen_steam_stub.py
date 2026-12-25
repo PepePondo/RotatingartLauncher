@@ -3,13 +3,14 @@
 Every native function Steamworks.NET can call exists and returns "nothing" (0 / false / an empty, zeroed
 block for pointers), except: SteamAPI_Init -> true, SteamAPI_RestartAppIfNecessary -> false, and the pipe and
 user handles -> 1, so the game sees a running Steam with no data and carries on without achievements,
-leaderboards or Steam Cloud (whose file calls remote_storage.c implements with a folder).
+leaderboards or Steam Cloud (whose file calls remote_storage.c implements with a folder). Whether the player has the
+game is Steam's own answer, passed on by PortHub (apps.c).
 """
 import os, re, sys
 src, out = sys.argv[1], sys.argv[2]
-# Functions with a real implementation (remote_storage.c: Steam Cloud files in a folder) aren't generated.
+# Functions with a real implementation (remote_storage.c: Steam Cloud files in a folder; apps.c) aren't generated.
 here = os.path.dirname(os.path.abspath(__file__))
-REAL = set(re.findall(r'EXPORT [^(]*?\b(SteamAPI_\w+)\(', open(os.path.join(here, 'remote_storage.c'), encoding='utf-8').read()))
+REAL = {f for c in ('remote_storage.c', 'apps.c') for f in re.findall(r'EXPORT [^(]*?\b(SteamAPI_\w+)\(', open(os.path.join(here, c), encoding='utf-8').read())}
 code = open(src, encoding='utf-8').read()
 pat = re.compile(r'\[DllImport\("steam_api"([^\]]*)\]\s*(?:\[return:[^\]]*\]\s*)?public static extern (\S+) (\w+)\(')
 seen = {}

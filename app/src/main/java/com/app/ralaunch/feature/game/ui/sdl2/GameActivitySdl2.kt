@@ -366,6 +366,9 @@ class GameActivitySdl2 : SDLActivity(), GameContract.View, LifecycleOwner, Saved
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            } else {
+                // SDL2's own main thread isn't used here, so nobody else closes the screen of a game that quit
+                runOnUiThread { if (!isFinishing) finish() }
             }
         }, "ral-game", GAME_STACK_SIZE_BYTES).apply { start() }
     }
