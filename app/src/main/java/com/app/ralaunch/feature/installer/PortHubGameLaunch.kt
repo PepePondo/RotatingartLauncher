@@ -87,6 +87,11 @@ object PortHubGameLaunch {
                 // PortHub set the game up again with an update: add it afresh, or the old version would keep starting.
                 // Saves are next to the ZIP, not in the copy. Celeste's copy has Everest and the player's mods in it, so it stays.
                 val old = existing?.takeIf { !isCeleste(zip) && contents != null && added != null && contents != added }
+                if (existing != null && old == null && PortHubRunningGame.bringBack(activity, existing.id)) {
+                    onStarted()
+                    return@launch
+                }
+                PortHubRunningGame.close(activity)
                 if (existing != null && old == null) {
                     prefs.edit().putString(KEY_ADDED_PREFIX + key, existing.id).apply {
                         if (added == null && contents != null) putString(KEY_CONTENTS_PREFIX + key, contents)

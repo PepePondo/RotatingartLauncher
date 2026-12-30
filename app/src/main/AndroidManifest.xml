@@ -63,10 +63,12 @@
         </activity>
         
         <!-- PortHub: started by PortHub with a game's ZIP path. Does the first-run steps as pop-ups over PortHub,
-             then adds and launches the game, so the launcher's own screens never show. -->
+             then adds and launches the game, so the launcher's own screens never show. A task of its own for each start,
+             or Android would only bring a game back that's still open, also when another one was asked for. -->
         <activity
             android:name=".feature.installer.PortHubLaunchActivity"
             android:exported="true"
+            android:documentLaunchMode="always"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

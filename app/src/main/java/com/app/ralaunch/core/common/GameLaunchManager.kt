@@ -44,6 +44,8 @@ class GameLaunchManager(private val context: Context) {
 
         AppLog.i(TAG, "Game runtime: dotnet")
 
+        com.app.ralaunch.feature.installer.PortHubRunningGame.note(context, game.id)
+
         // RAL: 依据「SDL 版本」设置选择入口 Activity。
         //  - SDL3：GameActivity（继承 SDLActivity，Android 视频后端）
         //  - SDL2：GameActivitySdl2（org.libsdl.app2，Android 视频后端）
